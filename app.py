@@ -12,6 +12,8 @@ from functools import lru_cache
 
 from faster_whisper import WhisperModel
 
+from erros import CATALOGO, classificar
+
 MODELOS = ["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3"]
 MODELO_PADRAO = "large-v3-turbo"  # quase tão preciso quanto o large-v3, porém muito mais rápido; use large-v3 para a máxima precisão
 
@@ -59,7 +61,15 @@ def main_web(dev=False):
 
     @app.get("/")
     def index():
-        return render_template_string(HTML, modelos=MODELOS, padrao=MODELO_PADRAO, dev=dev)
+        return render_template_string(HTML, modelos=MODELOS, padrao=MODELO_PADRAO, dev=dev, erros=CATALOGO, erro_inicial=None)
+
+    @app.errorhandler(404)
+    def nao_encontrado(_):
+        return render_template_string(HTML, modelos=MODELOS, padrao=MODELO_PADRAO, dev=dev, erros=CATALOGO, erro_inicial="nao_encontrado"), 404
+
+    @app.errorhandler(413)
+    def grande_demais(_):
+        return jsonify(tipo="grande_demais", erro="Arquivo acima de 500 MB."), 413
 
     @app.get("/__versao")
     def versao():
@@ -69,7 +79,7 @@ def main_web(dev=False):
     def rota():
         f = request.files.get("audio")
         if not f or not f.filename:
-            return jsonify(erro="Nenhum arquivo enviado."), 400
+            return jsonify(tipo="sem_arquivo", erro="Nenhum arquivo enviado."), 400
         suf = os.path.splitext(f.filename)[1] or ".audio"
         with tempfile.NamedTemporaryFile(delete=False, suffix=suf) as tmp:
             f.save(tmp.name)
@@ -83,7 +93,7 @@ def main_web(dev=False):
                 s["inicio"], s["fim"] = ts(s["inicio"]), ts(s["fim"])
             return jsonify(r)
         except Exception as e:
-            return jsonify(erro=f"Falha ao transcrever: {e}"), 500
+            return jsonify(tipo=classificar(e), erro=f"{type(e).__name__}: {e}"), 500
         finally:
             os.unlink(tmp.name)
 
@@ -98,8 +108,8 @@ HTML = """<!doctype html><html lang="pt-BR"><meta charset="utf-8">
 <title>Transcritor de Áudio</title>
 <script>document.documentElement.dataset.tema=localStorage.getItem('tema')||(matchMedia('(prefers-color-scheme: light)').matches?'claro':'escuro')</script>
 <style>
-:root{--bg:#0f1012;--linha:#3a3d43;--txt:#ffffff;--mut:#d0d3d9;--acc:#8ff0bd;--accink:#04140b;--trac:#6b7078}
-[data-tema=claro]{--bg:#fff;--linha:#c9cdd3;--txt:#05070a;--mut:#2f353c;--acc:#0f6b41;--accink:#fff;--trac:#7c838b}
+:root{--bg:#0f1012;--linha:#3a3d43;--txt:#ffffff;--mut:#d0d3d9;--acc:#8ff0bd;--accink:#04140b;--trac:#6b7078;--err:#ff9b8a}
+[data-tema=claro]{--bg:#fff;--linha:#c9cdd3;--txt:#05070a;--mut:#2f353c;--acc:#0f6b41;--accink:#fff;--trac:#7c838b;--err:#b3261e}
 *{box-sizing:border-box}
 body{margin:0;font-size:16px;font-weight:450;-webkit-font-smoothing:antialiased;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--txt)}
 button,select{font:inherit;color:inherit}
@@ -231,6 +241,20 @@ select.oculto{display:none}
 .info-b{all:unset;display:inline-flex;cursor:help;color:var(--mut);border-radius:50%;transition:transform .15s,color .15s}
 .info-b:hover,.info-b:focus-visible,.info.aberto .info-b{transform:scale(1.2);color:var(--txt)}
 .info-b:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#erro{display:none;padding:32px;border-bottom:1px solid var(--linha);gap:32px;align-items:center;flex-wrap:wrap}
+#erro.on{display:flex}
+#erro svg{width:280px;height:200px;max-width:100%;flex:0 0 auto}
+#erro .txt{flex:1 1 280px;min-width:0}
+#erro h2{margin:0 0 8px;font-size:22px;color:var(--err)}
+#erro p{margin:0 0 14px;line-height:1.55}
+#erro .com{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
+#erro ul{margin:0 0 16px;padding-left:20px;line-height:1.6}
+#erro li{margin-bottom:4px}
+#erro code{font:600 14px ui-monospace,Consolas,monospace;background:color-mix(in srgb,var(--mut) 18%,transparent);padding:1px 6px;border-radius:4px}
+#erro details{margin-bottom:16px;font-size:14px;color:var(--mut)}
+#erro summary{cursor:pointer}
+#erro details pre{white-space:pre-wrap;word-break:break-word;margin:8px 0 0;font:13px ui-monospace,Consolas,monospace}
+#erro .acoes{flex-wrap:wrap}
 </style>
 <div class="app">
 <aside>
@@ -327,6 +351,15 @@ select.oculto{display:none}
   <div id="status" role="status" aria-live="polite">Aguardando arquivo</div>
   <div class="acoes"><button class="btn" id="copiar" type="button" disabled>Copiar</button><button class="btn" id="baixar" type="button" disabled>Baixar .txt</button></div>
  </div>
+ <section id="erro" role="alert" aria-labelledby="erro-t">
+  <div id="erro-arte"></div>
+  <div class="txt">
+   <h2 id="erro-t"></h2><p id="erro-m"></p>
+   <div class="com">Como resolver</div><ul id="erro-d"></ul>
+   <details id="erro-tec" hidden><summary>Detalhe técnico (para quem for pedir ajuda)</summary><pre id="erro-pre"></pre></details>
+   <div class="acoes"><button class="btn" id="erro-tentar" type="button">Tentar de novo</button><button class="btn" id="erro-fechar" type="button">Fechar aviso</button></div>
+  </div>
+ </section>
  <div class="area" id="area">
  <div class="sec"><div class="rot">Transcrição</div>
   <textarea id="texto" readonly placeholder="A transcrição aparecerá aqui"></textarea></div>
@@ -402,15 +435,30 @@ $('arq').onchange=e=>e.target.files[0]&&set(e.target.files[0]);
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
 $('drop').ondragleave=()=>$('drop').classList.remove('over');
 $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');e.dataTransfer.files[0]&&set(e.dataTransfer.files[0])};
+const ERROS={{ erros|tojson }};
+const mostrarErro=(tipo,tec)=>{const e=ERROS[tipo]||ERROS.falha;
+ $('erro-arte').innerHTML=e.arte;$('erro-t').textContent=e.titulo;$('erro-m').textContent=e.msg;
+ $('erro-d').innerHTML=e.dicas.map(d=>'<li>'+d+'</li>').join('');
+ $('erro-pre').textContent=tec||'';$('erro-tec').hidden=!tec;
+ $('erro-tentar').style.display=tipo==='nao_encontrado'?'none':'';
+ $('erro-fechar').textContent=tipo==='nao_encontrado'?'Voltar ao início':'Fechar aviso';
+ $('erro').classList.add('on');$('status').textContent=e.titulo;$('erro').scrollIntoView({block:'nearest'})};
+const fecharErro=()=>$('erro').classList.remove('on');
+$('erro-fechar').onclick=()=>{if(ERROS_INICIAL==='nao_encontrado')location.href='/';else fecharErro()};
+$('erro-tentar').onclick=()=>{fecharErro();file?$('go').click():mostrarErro('sem_arquivo')};
+const ERROS_INICIAL={{ erro_inicial|tojson }};
+if(ERROS_INICIAL)mostrarErro(ERROS_INICIAL);
 $('go').onclick=async()=>{
+ fecharErro();
  const fd=new FormData();fd.append('audio',file);fd.append('modelo',$('modelo').value);fd.append('idioma',$('idioma').value);
- $('go').disabled=true;$('area').classList.add('carregando');$('status').textContent='Transcrevendo… (na primeira vez o modelo é baixado)';
- try{const r=await fetch('/transcrever',{method:'POST',body:fd});const j=await r.json();
-  if(!r.ok)throw new Error(j.erro);
+$('go').disabled=true;$('area').classList.add('carregando');$('status').textContent='Transcrevendo… (na primeira vez o modelo é baixado)';
+ try{const r=await fetch('/transcrever',{method:'POST',body:fd});
+  const j=await r.json().catch(()=>({tipo:'falha',erro:'HTTP '+r.status}));
+  if(!r.ok){mostrarErro(j.tipo||'falha',j.erro);$('area').classList.remove('carregando');$('go').disabled=false;return}
   $('texto').value=j.texto;const ok=j.texto.trim()!=='';$('copiar').disabled=$('baixar').disabled=!ok;$('status').textContent=`${j.idioma} · ${j.duracao.toFixed(1)}s · ${$('modelo').value}`;
   $('seg').innerHTML='';j.segmentos.forEach(s=>{const d=document.createElement('div');
    const b=document.createElement('b');b.textContent=s.inicio;const t=document.createElement('span');t.textContent=s.texto;d.append(b,t);$('seg').append(d)});
- }catch(e){$('status').textContent='Erro: '+e.message}
+ }catch(e){mostrarErro('sem_conexao',String(e))}
  $('area').classList.remove('carregando');$('go').disabled=false};
 let ta;const aviso=(m,erro)=>{const e=$('aviso');e.querySelector('span').textContent=m;e.classList.toggle('erro',!!erro);e.classList.add('on');clearTimeout(ta);ta=setTimeout(()=>e.classList.remove('on'),2400)};
 $('copiar').onclick=async()=>{const t=$('texto').value;if(!t.trim())return;
