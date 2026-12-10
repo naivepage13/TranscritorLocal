@@ -222,16 +222,16 @@ select.oculto{display:none}
 .cs-l li[aria-selected=true]{font-weight:700}
 .cs-l li[aria-selected=true] svg{opacity:1}
 @media (prefers-reduced-motion:reduce){.cs-l,.cs-b svg{transition:none}}
-.tg{all:unset;box-sizing:border-box;position:relative;flex:none;width:76px;height:40px;border-radius:999px;background:#b3b3b3;cursor:pointer;overflow:hidden;transition:background-color .4s ease}
+.tg{all:unset;box-sizing:border-box;position:relative;flex:none;width:56px;height:30px;border-radius:999px;background:#b3b3b3;cursor:pointer;overflow:hidden;transition:background-color .4s ease}
 [data-tema=escuro] .tg{background:#3a3d43}
 .tg:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
-.tg-b{position:absolute;top:4px;left:4px;width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .4s cubic-bezier(.4,0,.2,1),width .15s ease}
-[data-tema=escuro] .tg-b{left:calc(100% - 36px)}
-.tg:active .tg-b{width:38px}
-[data-tema=escuro] .tg:active .tg-b{left:calc(100% - 42px)}
-.tg svg{position:absolute;top:10px;width:20px;height:20px;color:#fff;transition:opacity .3s ease,transform .45s cubic-bezier(.4,0,.2,1)}
-.tg-sol{right:10px;opacity:1;transform:rotate(0) scale(1)}
-.tg-lua{left:10px;opacity:0;transform:rotate(-70deg) scale(.5)}
+.tg-b{position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .4s cubic-bezier(.4,0,.2,1),width .15s ease}
+[data-tema=escuro] .tg-b{left:calc(100% - 26px)}
+.tg:active .tg-b{width:28px}
+[data-tema=escuro] .tg:active .tg-b{left:calc(100% - 32px)}
+.tg svg{position:absolute;top:8px;width:14px;height:14px;color:#fff;transition:opacity .3s ease,transform .45s cubic-bezier(.4,0,.2,1)}
+.tg-sol{right:8px;opacity:1;transform:rotate(0) scale(1)}
+.tg-lua{left:8px;opacity:0;transform:rotate(-70deg) scale(.5)}
 [data-tema=escuro] .tg-sol{opacity:0;transform:rotate(70deg) scale(.5)}
 [data-tema=escuro] .tg-lua{opacity:1;transform:rotate(0) scale(1)}
 .mudando-tema .tg,.mudando-tema .tg *{transition:background-color .4s ease,left .4s cubic-bezier(.4,0,.2,1),width .15s ease,opacity .3s ease,transform .45s cubic-bezier(.4,0,.2,1)!important}
